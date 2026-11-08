@@ -4,9 +4,10 @@ import { useEffect } from "react";
 import { useParams, usePathname, useRouter } from "next/navigation";
 import { OverviewTab } from "@/components/dashboard/OverviewTab";
 import { useStudentDashboard } from "@/hooks/useStudentDashboard";
+import { OverviewSkeleton } from "@/components/ui/Skeleton";
 
 export default function OverviewPage() {
-  const { data, error } = useStudentDashboard();
+  const { data } = useStudentDashboard();
   const router = useRouter();
   const pathname = usePathname();
   const params = useParams();
@@ -24,14 +25,10 @@ export default function OverviewPage() {
     }
   }, [username, pathname, router]);
 
-  if (!data) return <StudentState message={error ?? "Loading your dashboard…"} />;
+  if (!data) return <OverviewSkeleton />;
   return (
     <>
       <OverviewTab user={data.user} recommended={data.recommended} applications={data.applied} />
     </>
   );
-}
-
-function StudentState({ message }: { message: string }) {
-  return <main className="min-h-screen grid place-items-center text-sm text-[var(--text-2)]">{message}</main>;
 }

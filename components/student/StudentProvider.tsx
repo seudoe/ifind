@@ -5,6 +5,7 @@ import type { Internship, User } from "@/types";
 import { RECOMMENDATIONS_UPDATED } from "@/lib/recommendationProgress";
 import { isNativeApp } from "@/lib/apiOrigin";
 import { clearMobileSession } from "@/lib/mobileAuth";
+import { cacheUserData, getCachedUserData, cacheDashboardSummary, preloadAppShellAssets } from "@/lib/cache/clientCache";
 
 export interface StudentDashboardData {
   user: User;
@@ -14,8 +15,9 @@ export interface StudentDashboardData {
   applied: Internship[];
 }
 
-interface StudentState {
+export interface StudentState {
   data: StudentDashboardData | null;
+  cachedUser: Partial<User> | null;
   error: string | null;
   loading: boolean;
   mutate: () => Promise<void>;
@@ -26,6 +28,7 @@ const StudentContext = createContext<StudentState | null>(null);
 /** Fetches the dashboard once for the whole student area; tab changes reuse it. */
 export function StudentProvider({ children }: { children: React.ReactNode }) {
   const [data, setData] = useState<StudentDashboardData | null>(null);
+  const [cachedUser, setCachedUser] = useState<Partial<User> | null>(() => getCachedUserData());
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
@@ -42,6 +45,17 @@ export function StudentProvider({ children }: { children: React.ReactNode }) {
         throw new Error(body.error || "Unable to load student data");
       }
       setData(body.data);
+      if (body.data?.user) {
+        cacheUserData(body.data.user);
+        setCachedUser(body.data.user);
+        cacheDashboardSummary({
+          appliedCount: body.data.applied?.length || 0,
+          savedCount: body.data.saved?.length || 0,
+          recommendedCount: body.data.recommended?.length || 0,
+          browseCount: body.data.browse?.length || 0,
+          profileCompletionScore: body.data.user?.profileCompletionScore,
+        });
+      }
       setError(null);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Unable to load student data");
@@ -50,7 +64,10 @@ export function StudentProvider({ children }: { children: React.ReactNode }) {
     }
   }, []);
 
-  useEffect(() => { mutate(); }, [mutate]);
+  useEffect(() => {
+    preloadAppShellAssets();
+    mutate();
+  }, [mutate]);
 
   // The progress card announces a finished recommendation run: reload the dashboard so the new list shows up
   useEffect(() => {
@@ -58,7 +75,10 @@ export function StudentProvider({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener(RECOMMENDATIONS_UPDATED, mutate);
   }, [mutate]);
 
-  const value = useMemo(() => ({ data, error, loading, mutate }), [data, error, loading, mutate]);
+  const value = useMemo(
+    () => ({ data, cachedUser, error, loading, mutate }),
+    [data, cachedUser, error, loading, mutate]
+  );
   return <StudentContext.Provider value={value}>{children}</StudentContext.Provider>;
 }
 

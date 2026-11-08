@@ -224,6 +224,9 @@ export function clearMobileSession(): void {
     localStorage.removeItem(STUDENT_LAST_TAB_KEY);
     localStorage.removeItem(EMPLOYER_LAST_TAB_KEY);
     localStorage.removeItem(LAST_PORTAL_KEY);
+    localStorage.removeItem("ifind_cached_user");
+    localStorage.removeItem("ifind_cached_dashboard_summary");
+    localStorage.removeItem("ifind_cached_avatar");
   } catch (err) {
     console.error("[mobileAuth] Failed to clear session from localStorage:", err);
   }

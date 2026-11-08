@@ -12,6 +12,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { ProgressBar } from "@/components/ui/ProgressBar";
+import { ProfileSkeleton } from "@/components/ui/Skeleton";
 import { LinkedInVerificationBanner } from "@/components/dashboard/LinkedInVerificationBanner";
 import { useStudentDashboard } from "@/hooks/useStudentDashboard";
 import type { ParsedResumeData, User, Skill } from "@/types";
@@ -38,12 +39,21 @@ function emptyResume(): ParsedResumeData {
 export type EditSection = "personal" | "preferences" | "education" | "skills" | "languages" | "internships" | "projects" | "summary" | "accomplishments" | "employment";
 
 export default function ProfilePage() {
-  const { data, error, mutate } = useStudentDashboard();
+  const { data, error, mutate, cachedUser } = useStudentDashboard();
   const [isEditOpen, setIsEditOpen] = useState(false);
   const [editSection, setEditSection] = useState<EditSection>("personal");
   const [tab, setTab] = useState<"edit" | "insights">("edit");
 
-  if (!data) return <main className="min-h-screen grid place-items-center text-sm text-[var(--text-2)]">{error ?? "Loading profile…"}</main>;
+  if (!data) {
+    if (error) {
+      return (
+        <main className="min-h-screen grid place-items-center text-sm text-[var(--danger)]">
+          {error}
+        </main>
+      );
+    }
+    return <ProfileSkeleton user={cachedUser} />;
+  }
 
   const user = data.user;
   const resume = user.resume?.parsedData ?? emptyResume();

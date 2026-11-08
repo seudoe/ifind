@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { BrowseTab } from "@/components/dashboard/BrowseTab";
+import { BrowseSkeleton } from "@/components/ui/Skeleton";
 import { idFromSlug } from "@/lib/slug";
 import { useStudentDashboard } from "@/hooks/useStudentDashboard";
 
@@ -21,11 +22,14 @@ export function BrowseView({ slug }: { slug?: string }) {
   }, []);
 
   if (!data) {
-    return (
-      <main className="min-h-screen grid place-items-center text-sm text-[var(--text-2)]">
-        {error ?? "Loading internships…"}
-      </main>
-    );
+    if (error) {
+      return (
+        <main className="min-h-screen grid place-items-center text-sm text-[var(--danger)]">
+          {error}
+        </main>
+      );
+    }
+    return <BrowseSkeleton />;
   }
 
   return (
