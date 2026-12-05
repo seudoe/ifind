@@ -10,7 +10,11 @@ function getEmpJwtSecret(): string {
 }
 
 export function signEmpToken(session: EmployerSession, tokenVersion = 0): string {
-    return jwt.sign({ ...session, tv: tokenVersion }, getEmpJwtSecret(), { expiresIn: "7d" });
+    // A session decoded from an existing token carries iat/exp, which jwt.sign refuses together with expiresIn
+    const claims: EmployerSession & { iat?: number; exp?: number } = { ...session, tv: tokenVersion };
+    delete claims.iat;
+    delete claims.exp;
+    return jwt.sign(claims, getEmpJwtSecret(), { expiresIn: "7d" });
 }
 
 export function verifyEmpToken(token: string): EmployerSession | null {

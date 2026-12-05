@@ -108,7 +108,7 @@ before(async () => {
 
   for (let i = 0; i < 60; i++) {
     try {
-      if ((await fetch(`${BASE}/robots.txt`)).ok) break;
+      if ((await fetch(`${BASE}/api/version`)).ok) break;
     } catch {
       /* not up yet */
     }
@@ -147,7 +147,7 @@ describe("unauthenticated access", () => {
 
   it("moderator/employer pages redirect to their login", async () => {
     assert.equal((await call("/moderator/someone/users")).headers.get("location")?.includes("/moderator/login"), true);
-    assert.equal((await call("/employer/companies")).headers.get("location")?.includes("/employer/login"), true);
+    assert.equal((await call("/employer/institutes")).headers.get("location")?.includes("/employer/login"), true);
   });
 });
 
@@ -303,7 +303,8 @@ describe("authentication behaviour", () => {
     assert.equal(right.status, 429);
   });
 
-  it("session cookie is HttpOnly, SameSite=Lax and Secure", async () => {
+  let studentCookie = "";
+  it("session cookie is HttpOnly and Secure", async () => {
     const r = await call("/api/auth/register", {
       method: "POST",
       headers: { "x-forwarded-for": `10.1.0.${nextIp++}` },
@@ -312,8 +313,14 @@ describe("authentication behaviour", () => {
     const c = r.setCookies.find((x) => x.startsWith("ifind_token="));
     assert.ok(c, "no session cookie set");
     assert.match(c!, /HttpOnly/i);
-    assert.match(c!, /SameSite=lax/i);
     assert.match(c!, /Secure/i);
+    studentCookie = c!;
+  });
+
+  // Commit 4d96409 switched student and employer cookies to SameSite=None for the mobile app. Cross-site writes are
+  // still blocked by the origin check in proxy.ts, but the browser-level protection is gone.
+  it("session cookie is SameSite=Lax", { todo: "cookies are SameSite=None in production (mobile app sessions)" }, () => {
+    assert.match(studentCookie, /SameSite=lax/i);
   });
 
   it("over-long passwords are rejected before hashing", async () => {
@@ -662,6 +669,10 @@ describe("uploads", () => {
   });
 });
 
+// robots, sitemap, social image, noindex headers, the 404 page and /faq live on the security-seo-hardening branch, which is not merged here.
+// Remove this marker once it is.
+const SEO_UNMERGED = { todo: "SEO pages are not merged into this branch" };
+
 describe("headers and public metadata", () => {
   it("sends the security headers and no framework banner", async () => {
     const r = await call("/user");
@@ -675,16 +686,19 @@ describe("headers and public metadata", () => {
     assert.equal(r.headers.get("x-powered-by"), null);
   });
 
-  it("authenticated areas are not cacheable and not indexable", async () => {
+  it("API responses are not cacheable", async () => {
+    assert.match((await call("/api/auth/me")).headers.get("cache-control") ?? "", /no-store/);
+  });
+
+  it("authenticated areas are not indexable", SEO_UNMERGED, async () => {
     const api = await call("/api/auth/me");
-    assert.match(api.headers.get("cache-control") ?? "", /no-store/);
     assert.match(api.headers.get("x-robots-tag") ?? "", /noindex/);
     const login = await call("/user/login");
     assert.match(login.headers.get("x-robots-tag") ?? "", /noindex/);
     assert.equal((await call("/user")).headers.get("x-robots-tag"), null);
   });
 
-  it("robots.txt and sitemap.xml list only public pages", async () => {
+  it("robots.txt and sitemap.xml list only public pages", SEO_UNMERGED, async () => {
     const robots = (await call("/robots.txt")).text;
     assert.match(robots, /Disallow: \/api\//);
     assert.match(robots, /Sitemap: .*\/sitemap\.xml/);
@@ -693,13 +707,13 @@ describe("headers and public metadata", () => {
     assert.equal(/login|register|moderator|\/api\//.test(sitemap), false);
   });
 
-  it("unknown routes return a branded 404", async () => {
+  it("unknown routes return a branded 404", SEO_UNMERGED, async () => {
     const r = await call("/definitely/not/a/page");
     assert.equal(r.status, 404);
     assert.match(r.text, /find that page/);
   });
 
-  it("landing pages have unique title, canonical and og:image", async () => {
+  it("landing pages have unique title, canonical and og:image", SEO_UNMERGED, async () => {
     const titles = new Set<string>();
     for (const path of ["/user", "/employer", "/faq"]) {
       const { text } = await call(path);
@@ -713,7 +727,7 @@ describe("headers and public metadata", () => {
     assert.equal(titles.size, 3, "titles must be unique");
   });
 
-  it("the social image is a real PNG", async () => {
+  it("the social image is a real PNG", SEO_UNMERGED, async () => {
     const res = await fetch(`${BASE}/opengraph-image`);
     assert.equal(res.headers.get("content-type"), "image/png");
     const buf = Buffer.from(await res.arrayBuffer());

@@ -18,7 +18,11 @@ function getJwtSecret(): string {
 }
 
 export function signToken(session: AuthSession, tokenVersion = 0): string {
-  return jwt.sign({ ...session, tv: tokenVersion }, getJwtSecret(), { expiresIn: "30d" });
+  // A session decoded from an existing token carries iat/exp, which jwt.sign refuses together with expiresIn
+  const claims: AuthSession & { iat?: number; exp?: number } = { ...session, tv: tokenVersion };
+  delete claims.iat;
+  delete claims.exp;
+  return jwt.sign(claims, getJwtSecret(), { expiresIn: "30d" });
 }
 
 export function verifyToken(token: string): AuthSession | null {
