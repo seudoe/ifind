@@ -42,6 +42,43 @@ export function aggregate(sources: ScrapeSource[]): Agg {
     return a;
 }
 
+/** Everything the scrapes dashboard charts, computed over ALL runs in the period (the run list itself is paged). */
+export function summarize(runs: { startedAt: string | Date; sources?: ScrapeSource[] }[], source = "all") {
+    const sourceIds = [...new Set(runs.flatMap((r) => (r.sources ?? []).map((s) => s.id)))].sort();
+    // Runs narrowed to the selected source (each run keeps only that source's entry)
+    const view = runs
+        .map((r) => ({
+            day: new Date(r.startedAt).toISOString().slice(5, 10),
+            at: new Date(r.startedAt).getTime(),
+            sources: (r.sources ?? []).filter((s) => source === "all" || s.id === source),
+        }))
+        .filter((v) => v.sources.length)
+        .sort((a, b) => a.at - b.at);
+
+    const days = new Map<string, { scraped: number; saved: number; flagged: number }>();
+    for (const v of view) {
+        const a = aggregate(v.sources);
+        const cur = days.get(v.day) ?? { scraped: 0, saved: 0, flagged: 0 };
+        cur.scraped += a.scraped; cur.saved += a.saved; cur.flagged += a.flagged;
+        days.set(v.day, cur);
+    }
+
+    return {
+        sourceIds,
+        all: aggregate(runs.flatMap((r) => r.sources ?? [])),
+        sel: aggregate(view.flatMap((v) => v.sources)),
+        daily: [...days.entries()].map(([day, a]) => ({ day, ...a })),
+        // The scoreboard always covers every source so they can be compared with each other
+        board: sourceIds.map((id) => {
+            const rows = runs.flatMap((r) => (r.sources ?? []).filter((s) => s.id === id));
+            const a = aggregate(rows);
+            return { id, flagRate: pct(a.flagged, a.saved), dupeRate: pct(a.duplicate, a.scraped), failRate: pct(a.failedSources, rows.length) };
+        }),
+    };
+}
+
+export type ScrapeSummary = ReturnType<typeof summarize>;
+
 export const pct = (part: number, whole: number) => (whole ? Math.round((part / whole) * 1000) / 10 : 0);
 
 export function fmtDuration(sec: number | null | undefined): string {

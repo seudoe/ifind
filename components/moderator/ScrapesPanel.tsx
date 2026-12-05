@@ -1,12 +1,13 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
 import { toast } from "sonner";
 import { Loader2, ChevronRight, AlertTriangle } from "lucide-react";
 import type { ScrapeRun, ScrapeSource } from "@/types/scrape";
-import { aggregate, fmtDuration, HIST_KEYS, pct, runId, sourceHealth } from "@/lib/scrapeStats";
+import { aggregate, fmtDuration, HIST_KEYS, pct, runId, sourceHealth, summarize, type ScrapeSummary } from "@/lib/scrapeStats";
+import { Button } from "@/components/ui/Button";
 import { Card, COLORS, GroupedBars, HBars, Stat, StackBar } from "./charts";
 
 const DAY_OPTIONS = [7, 30, 90];
@@ -17,63 +18,45 @@ export const statusColor = (s: ScrapeRun["status"]) =>
 export const healthColor = (h: "ok" | "warn" | "fail") =>
     h === "ok" ? COLORS.green : h === "warn" ? COLORS.amber : COLORS.red;
 
+const NO_STATS = summarize([]);
+
 export function ScrapesPanel() {
     const { username } = useParams<{ username: string }>();
     const [runs, setRuns] = useState<ScrapeRun[]>([]);
+    const [stats, setStats] = useState<ScrapeSummary>(NO_STATS);
+    const [total, setTotal] = useState(0);
     const [days, setDays] = useState(30);
     const [source, setSource] = useState("all");
+    const [page, setPage] = useState(1); // the page asked for
+    const [shownPage, setShownPage] = useState(1); // the page on screen
+    const [attempt, setAttempt] = useState(0); // lets a failed page be asked for again
+    const [limit, setLimit] = useState(10);
     const [loading, setLoading] = useState(true);
 
     useEffect(() => {
-        fetch(`/api/moderator/scrapes?days=${days}`, { credentials: "include" })
+        const controller = new AbortController(); // a slow, outdated response must not overwrite a newer one
+        const query = new URLSearchParams({ days: String(days), source, page: String(page) });
+        fetch(`/api/moderator/scrapes?${query}`, { credentials: "include", signal: controller.signal })
             .then((r) => (r.ok ? r.json() : Promise.reject()))
-            .then((j) => setRuns(j.data ?? []))
-            .catch(() => toast.error("Failed to load scrape runs"))
-            .finally(() => setLoading(false));
-    }, [days]);
+            .then((j) => {
+                setRuns(j.data ?? []);
+                setStats(j.stats ?? NO_STATS);
+                setTotal(j.total ?? 0);
+                setLimit(j.limit ?? 10);
+                setShownPage(j.page ?? 1); // the server clamps pages past the end
+                setLoading(false);
+            })
+            .catch(() => {
+                if (controller.signal.aborted) return;
+                toast.error("Failed to load scrape runs");
+                setLoading(false);
+            });
+        return () => controller.abort();
+    }, [days, source, page, attempt]);
 
-    const sourceIds = useMemo(
-        () => [...new Set(runs.flatMap((r) => r.sources.map((s) => s.id)))].sort(),
-        [runs],
-    );
-
-    // Runs narrowed to the selected source (each run keeps only that source's entry).
-    const view = useMemo(
-        () => runs
-            .map((r) => ({ run: r, sources: source === "all" ? r.sources : r.sources.filter((s) => s.id === source) }))
-            .filter((v) => v.sources.length),
-        [runs, source],
-    );
-
-    const all = useMemo(() => aggregate(runs.flatMap((r) => r.sources)), [runs]);
-    const sel = useMemo(() => aggregate(view.flatMap((v) => v.sources)), [view]);
-
-    const daily = useMemo(() => {
-        const m = new Map<string, { scraped: number; saved: number; flagged: number }>();
-        for (const v of [...view].reverse()) {
-            const d = v.run.startedAt.slice(5, 10);
-            const a = aggregate(v.sources);
-            const cur = m.get(d) ?? { scraped: 0, saved: 0, flagged: 0 };
-            cur.scraped += a.scraped; cur.saved += a.saved; cur.flagged += a.flagged;
-            m.set(d, cur);
-        }
-        return [...m.entries()];
-    }, [view]);
-
-    // Scoreboard is always across every source so they can be compared with each other.
-    const board = useMemo(
-        () => sourceIds.map((id) => {
-            const rows = runs.flatMap((r) => r.sources.filter((s) => s.id === id));
-            const a = aggregate(rows);
-            return {
-                id,
-                flagRate: pct(a.flagged, a.saved),
-                dupeRate: pct(a.duplicate, a.scraped),
-                failRate: pct(a.failedSources, rows.length),
-            };
-        }),
-        [runs, sourceIds],
-    );
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    const goTo = (next: number) => { setLoading(true); setPage(next); setAttempt((n) => n + 1); };
+    const { sourceIds, all, sel, daily, board } = stats;
 
     const histAll = HIST_KEYS.map((_, i) => pct(all.hist[i], all.saved));
     const histSel = HIST_KEYS.map((_, i) => pct(sel.hist[i], sel.saved));
@@ -86,7 +69,7 @@ export function ScrapesPanel() {
                     {DAY_OPTIONS.map((d) => (
                         <button
                             key={d}
-                            onClick={() => { setLoading(true); setDays(d); }}
+                            onClick={() => { if (d === days) return; setLoading(true); setPage(1); setDays(d); }}
                             className={`px-3 py-1.5 ${days === d ? "bg-[var(--primary-bg)] text-[var(--primary)] font-medium" : "text-[var(--text-2)]"}`}
                         >
                             {d}d
@@ -95,7 +78,7 @@ export function ScrapesPanel() {
                 </div>
                 <select
                     value={source}
-                    onChange={(e) => setSource(e.target.value)}
+                    onChange={(e) => { setLoading(true); setPage(1); setSource(e.target.value); }}
                     className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-3 py-1.5 text-sm"
                 >
                     <option value="all">All sources</option>
@@ -107,7 +90,7 @@ export function ScrapesPanel() {
             {/* Overview */}
             <section className="space-y-4">
                 <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-                    <Stat label="Runs" value={view.length} sub={`last ${days} days`} />
+                    <Stat label="Runs" value={total} sub={`last ${days} days`} />
                     <Stat label="Scraped" value={sel.scraped} />
                     <Stat label="Saved to staging" value={sel.saved} sub={`${pct(sel.saved, sel.scraped)}% of scraped`} color={COLORS.green} />
                     <Stat label="Duplicates" value={sel.duplicate} sub={`${pct(sel.duplicate, sel.scraped)}% of scraped`} />
@@ -144,11 +127,11 @@ export function ScrapesPanel() {
                     </Card>
                     <Card title="Per day">
                         <GroupedBars
-                            labels={daily.map(([d]) => d)}
+                            labels={daily.map((d) => d.day)}
                             series={[
-                                { name: "Scraped", color: COLORS.gray, values: daily.map(([, a]) => a.scraped) },
-                                { name: "Saved", color: COLORS.green, values: daily.map(([, a]) => a.saved) },
-                                { name: "Flagged", color: COLORS.red, values: daily.map(([, a]) => a.flagged) },
+                                { name: "Scraped", color: COLORS.gray, values: daily.map((d) => d.scraped) },
+                                { name: "Saved", color: COLORS.green, values: daily.map((d) => d.saved) },
+                                { name: "Flagged", color: COLORS.red, values: daily.map((d) => d.flagged) },
                             ]}
                         />
                     </Card>
@@ -173,13 +156,38 @@ export function ScrapesPanel() {
 
             {/* Run list */}
             <section>
-                <h2 className="text-sm font-semibold text-[var(--heading)] mb-3">Scrape runs</h2>
+                <div className="flex flex-wrap items-baseline justify-between gap-2 mb-3">
+                    <h2 className="text-sm font-semibold text-[var(--heading)]">
+                        Scrape runs <span className="font-normal text-[var(--text-3)]">({total} total)</span>
+                    </h2>
+                    {total > 0 && (
+                        <span className="text-xs text-[var(--text-3)] tabular-nums">
+                            Showing {(shownPage - 1) * limit + 1}–{Math.min(shownPage * limit, total)} of {total}
+                        </span>
+                    )}
+                </div>
                 <div className="flex flex-col gap-3">
-                    {!loading && view.length === 0 && <p className="text-sm text-[var(--text-3)]">No runs in this period.</p>}
-                    {view.map(({ run, sources }) => (
-                        <RunCard key={run._id} run={run} sources={sources} href={`/moderator/${username}/scrapes/${runId(run)}`} />
+                    {!loading && runs.length === 0 && <p className="text-sm text-[var(--text-3)]">No runs in this period.</p>}
+                    {runs.map((run) => (
+                        <RunCard
+                            key={run._id}
+                            run={run}
+                            sources={source === "all" ? run.sources : run.sources.filter((s) => s.id === source)}
+                            href={`/moderator/${username}/scrapes/${runId(run)}`}
+                        />
                     ))}
                 </div>
+                {totalPages > 1 && (
+                    <div className="flex items-center justify-between pt-3">
+                        <Button variant="secondary" size="sm" disabled={loading || shownPage <= 1} onClick={() => goTo(shownPage - 1)}>
+                            Prev
+                        </Button>
+                        <span className="text-xs text-[var(--text-2)]">Page {shownPage} of {totalPages}</span>
+                        <Button variant="secondary" size="sm" disabled={loading || shownPage >= totalPages} onClick={() => goTo(shownPage + 1)}>
+                            Next
+                        </Button>
+                    </div>
+                )}
             </section>
         </div>
     );
