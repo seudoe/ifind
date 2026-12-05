@@ -5,8 +5,8 @@ import Link from "next/link";
 import { useParams } from "next/navigation";
 import { ArrowLeft, Loader2 } from "lucide-react";
 import type { ScrapeRun, ScrapeSource } from "@/types/scrape";
-import { aggregate, fmtDuration, HIST_KEYS, pct, sourceHealth } from "@/lib/scrapeStats";
-import { Card, COLORS, GroupedBars, HBars, Stat, StackBar } from "./charts";
+import { aggregate, fmtDuration, HIST_KEYS, isCounted, pct, sourceHealth } from "@/lib/scrapeStats";
+import { Card, COLORS, GroupedBars, HBars, SEEN_COLOR, Stat, StackBar } from "./charts";
 import { healthColor, statusColor } from "./ScrapesPanel";
 
 export function ScrapeDetail() {
@@ -28,6 +28,7 @@ export function ScrapeDetail() {
 
     const ids = run.sources.map((s) => s.id);
     const rules = Object.entries(agg.rules).sort((a, b) => b[1] - a[1]).slice(0, 10).map(([label, value]) => ({ label, value }));
+    const counted = isCounted(run);
 
     return (
         <div className="space-y-6">
@@ -51,10 +52,18 @@ export function ScrapeDetail() {
                 {run.error && <p className="mt-3 text-sm text-red-600">{run.error}</p>}
             </Card>
 
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+            {!counted && (
+                <p className="text-sm text-[var(--text-3)]">
+                    This run&apos;s figures were reset: it was recorded before duplicate and invalid listings were counted only once.
+                </p>
+            )}
+
+            {counted && (<>
+            <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-3">
                 <Stat label="Scraped" value={agg.scraped} />
                 <Stat label="Saved to staging" value={agg.saved} sub={`${pct(agg.saved, agg.scraped)}% of scraped`} color={COLORS.green} />
                 <Stat label="Duplicates" value={agg.duplicate} sub={`${pct(agg.duplicate, agg.scraped)}%`} />
+                <Stat label="Already seen" value={agg.seen} sub={`${pct(agg.seen, agg.scraped)}%`} />
                 <Stat label="Invalid" value={agg.rejected} />
                 <Stat label="Flagged" value={agg.flagged} sub={`${pct(agg.flagged, agg.saved)}% of saved`} color={COLORS.amber} />
                 <Stat label="Auto-blocked" value={agg.blocked} sub={`${pct(agg.blocked, agg.saved)}% of saved`} color={COLORS.red} />
@@ -76,6 +85,7 @@ export function ScrapeDetail() {
                             { name: "Saved", color: COLORS.green, values: run.sources.map((s) => s.saved) },
                             { name: "Duplicate", color: COLORS.blue, values: run.sources.map((s) => s.duplicate) },
                             { name: "Invalid", color: COLORS.purple, values: run.sources.map((s) => s.rejected) },
+                            { name: "Already seen", color: SEEN_COLOR, values: run.sources.map((s) => s.seen ?? 0) },
                         ]}
                     />
                 </Card>
@@ -116,6 +126,7 @@ export function ScrapeDetail() {
                     {run.sources.map((s) => <SourceCard key={s.id} s={s} />)}
                 </div>
             </section>
+            </>)}
         </div>
     );
 }
@@ -162,6 +173,7 @@ function SourceCard({ s }: { s: ScrapeSource }) {
                 {fact("missing fields", s.rejectedMissingFields)}
                 {fact("bad URL", s.rejectedBadUrl)}
                 {fact("errors", s.errors)}
+                {fact("already seen", s.seen)}
                 {fact("scrape time", fmtDuration(s.scrapeSeconds))}
                 {fact("pipeline time", fmtDuration(s.pipelineSeconds))}
                 {fact("detector time", fmtDuration(s.detectorSeconds))}

@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { summarize } from "../lib/scrapeStats";
+import { isCounted, summarize } from "../lib/scrapeStats";
 import type { ScrapeSource } from "../types/scrape";
 
 const src = (id: string, scraped: number, saved: number, extra: Partial<ScrapeSource> = {}) => ({ id, scraped, saved, duplicate: scraped - saved, ...extra }) as ScrapeSource;
@@ -24,6 +24,15 @@ test("a source filter narrows the selection but not the comparison across source
   assert.equal(s.sel.scraped, 15);
   assert.equal(s.all.scraped, 21);
   assert.deepEqual(s.board.map((b) => [b.id, b.failRate]), [["github", 0], ["unstop", 50]]);
+});
+
+test("only runs with the current counting rules are counted", () => {
+  assert.deepEqual([isCounted({}), isCounted({ counting: 1 }), isCounted({ counting: 2 })], [false, false, true]);
+});
+
+test("already seen listings are totalled apart from duplicates", () => {
+  const s = summarize([{ startedAt: "2026-03-01T10:00:00Z", sources: [src("github", 10, 1, { duplicate: 2, seen: 7 }), src("unstop", 3, 3)] }]);
+  assert.deepEqual([s.sel.duplicate, s.sel.seen], [2, 7]);
 });
 
 test("no runs gives empty statistics", () => {

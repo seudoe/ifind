@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import mongoose from "mongoose";
 import { connectDB } from "@/lib/db";
 import { getModSession } from "@/lib/moderatorAuth";
-import { summarize } from "@/lib/scrapeStats";
+import { COUNTING_VERSION, isCounted, summarize } from "@/lib/scrapeStats";
 import type { ScrapeSource } from "@/types/scrape";
 
 export const runtime = "nodejs";
@@ -11,7 +11,7 @@ const PAGE_SIZE = 10;
 const MAX_PAGE_SIZE = 50;
 // Only what summarize() reads, so charting a long period doesn't load whole documents
 const STATS_FIELDS = Object.fromEntries(
-    ["id", "scraped", "saved", "duplicate", "rejected", "errors", "statusCounts", "scoreHistogram", "topTriggeredRules",
+    ["id", "scraped", "saved", "duplicate", "rejected", "errors", "seen", "statusCounts", "scoreHistogram", "topTriggeredRules",
         "scrapeSeconds", "pipelineSeconds", "scraperError", "pipelineError", "detectorFailed", "emptyResult"]
         .map((f) => [`sources.${f}`, 1]),
 );
@@ -23,7 +23,8 @@ const positiveInt = (value: string | null, fallback: number) => {
 
 // GET /api/moderator/scrapes?days=30&source=all&page=1&limit=10
 // → one page of the runs started in the last N days (newest first), their total count, and chart statistics
-//   covering the whole period.
+//   covering the whole period. Statistics leave out runs from before the counting fix; `excluded` is how many
+//   such runs exist in total.
 export async function GET(request: NextRequest) {
     try {
         const session = await getModSession();
@@ -53,9 +54,10 @@ export async function GET(request: NextRequest) {
         // Runs that recorded no source are not listed
         const listed = { ...inPeriod, ...(source === "all" ? { "sources.0": { $exists: true } } : { "sources.id": source }) };
 
-        const [total, forStats] = await Promise.all([
+        const [total, excluded, inRange] = await Promise.all([
             collection.countDocuments(listed),
-            collection.find(inPeriod, { projection: { _id: 0, startedAt: 1, ...STATS_FIELDS } }).toArray(),
+            collection.countDocuments({ "sources.0": { $exists: true }, counting: { $not: { $gte: COUNTING_VERSION } } }),
+            collection.find(inPeriod, { projection: { _id: 0, startedAt: 1, counting: 1, ...STATS_FIELDS } }).toArray(),
         ]);
         const totalPages = Math.max(Math.ceil(total / limit), 1);
         const page = Math.min(positiveInt(params.get("page"), 1), totalPages);
@@ -66,9 +68,12 @@ export async function GET(request: NextRequest) {
             .limit(limit)
             .toArray();
 
-        const stats = summarize(forStats as unknown as { startedAt: Date; sources?: ScrapeSource[] }[], source);
+        const runs = inRange as unknown as { startedAt: Date; counting?: number; sources?: ScrapeSource[] }[];
+        // The source filter also offers sources that so far only appear in left-out runs
+        const stats = { ...summarize(runs.filter(isCounted), source), sourceIds: summarize(runs).sourceIds };
+        const counted = runs.filter((r) => isCounted(r) && r.sources?.some((s) => source === "all" || s.id === source)).length;
 
-        return NextResponse.json({ success: true, days, data, total, page, limit, totalPages, stats });
+        return NextResponse.json({ success: true, days, data, total, page, limit, totalPages, counted, excluded, stats });
     } catch (error) {
         console.error("[moderator/scrapes GET]", error);
         return NextResponse.json({ success: false, error: "Internal server error" }, { status: 500 });

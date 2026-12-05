@@ -6,9 +6,9 @@ import { useParams } from "next/navigation";
 import { toast } from "sonner";
 import { Loader2, ChevronRight, AlertTriangle } from "lucide-react";
 import type { ScrapeRun, ScrapeSource } from "@/types/scrape";
-import { aggregate, fmtDuration, HIST_KEYS, pct, runId, sourceHealth, summarize, type ScrapeSummary } from "@/lib/scrapeStats";
+import { aggregate, fmtDuration, HIST_KEYS, isCounted, pct, runId, sourceHealth, summarize, type ScrapeSummary } from "@/lib/scrapeStats";
 import { Button } from "@/components/ui/Button";
-import { Card, COLORS, GroupedBars, HBars, Stat, StackBar } from "./charts";
+import { Card, COLORS, GroupedBars, HBars, SEEN_COLOR, Stat, StackBar } from "./charts";
 
 const DAY_OPTIONS = [7, 30, 90];
 
@@ -25,6 +25,8 @@ export function ScrapesPanel() {
     const [runs, setRuns] = useState<ScrapeRun[]>([]);
     const [stats, setStats] = useState<ScrapeSummary>(NO_STATS);
     const [total, setTotal] = useState(0);
+    const [counted, setCounted] = useState(0); // runs in the period that the statistics cover
+    const [excluded, setExcluded] = useState(0); // runs from before the counting fix, all time
     const [days, setDays] = useState(30);
     const [source, setSource] = useState("all");
     const [page, setPage] = useState(1); // the page asked for
@@ -42,6 +44,8 @@ export function ScrapesPanel() {
                 setRuns(j.data ?? []);
                 setStats(j.stats ?? NO_STATS);
                 setTotal(j.total ?? 0);
+                setCounted(j.counted ?? 0);
+                setExcluded(j.excluded ?? 0);
                 setLimit(j.limit ?? 10);
                 setShownPage(j.page ?? 1); // the server clamps pages past the end
                 setLoading(false);
@@ -87,13 +91,22 @@ export function ScrapesPanel() {
                 {loading && <Loader2 className="h-4 w-4 animate-spin text-[var(--text-3)]" />}
             </div>
 
+            {excluded > 0 && (
+                <p className="rounded-lg border border-[var(--border)] bg-[var(--surface)] px-4 py-3 text-xs text-[var(--text-2)]">
+                    These numbers don&apos;t count the first {excluded} {excluded === 1 ? "scrape" : "scrapes"}, recorded
+                    before duplicate and invalid listings were counted only once. Repeat sightings now appear as
+                    &quot;Already seen&quot;.
+                </p>
+            )}
+
             {/* Overview */}
             <section className="space-y-4">
-                <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
-                    <Stat label="Runs" value={total} sub={`last ${days} days`} />
+                <div className="grid grid-cols-2 md:grid-cols-4 xl:grid-cols-7 gap-3">
+                    <Stat label="Runs" value={counted} sub={`last ${days} days`} />
                     <Stat label="Scraped" value={sel.scraped} />
                     <Stat label="Saved to staging" value={sel.saved} sub={`${pct(sel.saved, sel.scraped)}% of scraped`} color={COLORS.green} />
                     <Stat label="Duplicates" value={sel.duplicate} sub={`${pct(sel.duplicate, sel.scraped)}% of scraped`} />
+                    <Stat label="Already seen" value={sel.seen} sub={`${pct(sel.seen, sel.scraped)}% of scraped`} />
                     <Stat label="Flagged (review + block)" value={sel.flagged} sub={`${pct(sel.flagged, sel.saved)}% of saved`} color={COLORS.amber} />
                     <Stat label="Auto-blocked" value={sel.blocked} sub={`${pct(sel.blocked, sel.saved)}% of saved`} color={COLORS.red} />
                 </div>
@@ -120,6 +133,7 @@ export function ScrapesPanel() {
                                 { label: "Duplicates", value: sel.duplicate, color: COLORS.gray },
                                 { label: "Invalid", value: sel.rejected, color: COLORS.purple },
                                 { label: "Errors", value: sel.errors, color: COLORS.slate },
+                                { label: "Already seen", value: sel.seen, color: SEEN_COLOR },
                             ]}
                         />
                         <h3 className="text-xs font-semibold font-mono uppercase tracking-[0.07em] text-[var(--text-3)] mt-5 mb-3">Top triggered rules</h3>
@@ -204,6 +218,7 @@ function Num({ label, value, color }: { label: string; value: number | string; c
 
 function RunCard({ run, sources, href }: { run: ScrapeRun; sources: ScrapeSource[]; href: string }) {
     const a = aggregate(sources);
+    const counted = isCounted(run);
     return (
         <Link
             href={href}
@@ -230,14 +245,18 @@ function RunCard({ run, sources, href }: { run: ScrapeRun; sources: ScrapeSource
                         </span>
                     ))}
                 </div>
-                <StackBar
-                    thin
-                    parts={[
-                        { label: "approved", value: a.approved, color: COLORS.green },
-                        { label: "pending", value: a.pending, color: COLORS.amber },
-                        { label: "rejected", value: a.blocked, color: COLORS.red },
-                    ]}
-                />
+                {counted ? (
+                    <StackBar
+                        thin
+                        parts={[
+                            { label: "approved", value: a.approved, color: COLORS.green },
+                            { label: "pending", value: a.pending, color: COLORS.amber },
+                            { label: "rejected", value: a.blocked, color: COLORS.red },
+                        ]}
+                    />
+                ) : (
+                    <p className="text-xs text-[var(--text-3)]">Figures reset: recorded before the counting fix.</p>
+                )}
                 {run.error && (
                     <p className="text-xs text-red-600 flex items-center gap-1 truncate">
                         <AlertTriangle className="h-3 w-3 shrink-0" />{run.error}
@@ -245,13 +264,16 @@ function RunCard({ run, sources, href }: { run: ScrapeRun; sources: ScrapeSource
                 )}
             </div>
 
-            <div className="hidden md:flex gap-4 shrink-0">
-                <Num label="scraped" value={a.scraped} />
-                <Num label="saved" value={a.saved} color={COLORS.green} />
-                <Num label="dupes" value={a.duplicate} />
-                <Num label="flagged" value={a.flagged} color={COLORS.amber} />
-                <Num label="failed src" value={a.failedSources} color={a.failedSources ? COLORS.red : undefined} />
-            </div>
+            {counted && (
+                <div className="hidden md:flex gap-4 shrink-0">
+                    <Num label="scraped" value={a.scraped} />
+                    <Num label="saved" value={a.saved} color={COLORS.green} />
+                    <Num label="dupes" value={a.duplicate} />
+                    <Num label="seen" value={a.seen} />
+                    <Num label="flagged" value={a.flagged} color={COLORS.amber} />
+                    <Num label="failed src" value={a.failedSources} color={a.failedSources ? COLORS.red : undefined} />
+                </div>
+            )}
             <ChevronRight className="h-4 w-4 text-[var(--text-3)] shrink-0" />
         </Link>
     );

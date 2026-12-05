@@ -12,6 +12,7 @@ export interface ScrapeSource {
     duplicate: number;
     rejected: number;
     errors: number;
+    seen?: number; // already stored or already counted; absent on runs from before `counting` 2
     rejectedMissingFields?: number;
     rejectedBadUrl?: number;
     scraperError: string | null;
@@ -42,7 +43,8 @@ export interface ScrapeRun {
     durationSeconds: number | null;
     requested: Record<string, number>;
     vectorizerConfigured?: boolean;
-    totals: Partial<Record<"saved" | "duplicate" | "rejected" | "errors" | "scraped", number>>;
+    totals: Partial<Record<"saved" | "duplicate" | "rejected" | "errors" | "seen" | "scraped", number>>;
+    counting?: number; // version of the count definitions; see isCounted()
     error?: string | null;
     sources: ScrapeSource[];
 }

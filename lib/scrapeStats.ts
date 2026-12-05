@@ -8,6 +8,7 @@ export interface Agg {
     duplicate: number;
     rejected: number;
     errors: number;
+    seen: number;
     approved: number;
     pending: number;
     blocked: number;
@@ -21,15 +22,22 @@ export interface Agg {
 
 const n = (v: number | undefined | null) => v ?? 0;
 
+/**
+ * Runs recorded before duplicate and invalid listings were counted once (internScraper's `counting` 2) counted the
+ * same ones again every run. Their figures can't be recalculated, so they are left out and not shown.
+ */
+export const COUNTING_VERSION = 2;
+export const isCounted = (run: { counting?: number }) => (run.counting ?? 0) >= COUNTING_VERSION;
+
 export function aggregate(sources: ScrapeSource[]): Agg {
     const a: Agg = {
-        scraped: 0, saved: 0, duplicate: 0, rejected: 0, errors: 0,
+        scraped: 0, saved: 0, duplicate: 0, rejected: 0, errors: 0, seen: 0,
         approved: 0, pending: 0, blocked: 0, flagged: 0,
         hist: new Array(10).fill(0), rules: {}, seconds: 0, failedSources: 0, sources: sources.length,
     };
     for (const s of sources) {
         a.scraped += n(s.scraped); a.saved += n(s.saved); a.duplicate += n(s.duplicate);
-        a.rejected += n(s.rejected); a.errors += n(s.errors);
+        a.rejected += n(s.rejected); a.errors += n(s.errors); a.seen += n(s.seen);
         a.approved += n(s.statusCounts?.auto_approved);
         a.pending += n(s.statusCounts?.pending_review);
         a.blocked += n(s.statusCounts?.auto_rejected);

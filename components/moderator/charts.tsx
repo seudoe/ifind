@@ -12,6 +12,9 @@ export const COLORS = {
     slate: "var(--navy)",
 };
 
+/** "Already seen": a faded grey, apart from Duplicates but still visible on the bar track. */
+export const SEEN_COLOR = "color-mix(in srgb, var(--text-3) 45%, transparent)";
+
 export function Card({ title, children, className = "" }: { title?: string; children: React.ReactNode; className?: string }) {
     return (
         <div className={`rounded-lg border border-[var(--border)] bg-[var(--surface)] p-4 ${className}`}>
