@@ -78,6 +78,7 @@ export const RULES = {
   campusJoinCodeIp: { limit: 40, windowSec: 15 * 60 },
   campusDraftSave: { limit: 900, windowSec: 60 * 60 }, // autosave PATCH of an internship draft (about every 1.5 s while typing)
   campusStudentWrite: { limit: 60, windowSec: 60 * 60 }, // enrollment, join, leave, report, withdraw
+  scamReport: { limit: 30, windowSec: 60 * 60 }, // a student filing or editing scam reports
   employerModeration: { limit: 20, windowSec: 60 * 60 },
   // Unauthenticated endpoints that make the server call another service.
   oauthIp: { limit: 40, windowSec: 15 * 60 },

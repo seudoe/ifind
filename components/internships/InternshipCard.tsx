@@ -90,6 +90,9 @@ export function InternshipCard({
                 <Sparkles className="h-2.5 w-2.5" /> AI Pick
               </Badge>
             )}
+            {(internship.reports?.count ?? 0) > 0 && (
+              <Badge variant="warning" className="gap-1 text-[10px]" >⚠ {internship.reports!.count} scam {internship.reports!.count === 1 ? "report" : "reports"}</Badge>
+            )}
           </div>
           <div className="flex flex-wrap gap-3 mt-1.5 text-[11px] text-[var(--text-2)]">
             <span className="flex items-center gap-1">
@@ -166,6 +169,9 @@ export function InternshipCard({
           )}
           {isRecommended && (
             <Badge variant="default" className="gap-1 text-[10px]"><Sparkles className="h-2.5 w-2.5" />AI Pick</Badge>
+          )}
+          {(internship.reports?.count ?? 0) > 0 && (
+            <Badge variant="warning" className="gap-1 text-[10px]" >⚠ {internship.reports!.count} scam {internship.reports!.count === 1 ? "report" : "reports"}</Badge>
           )}
           {deadlinePassed ? (
             <Badge variant="danger" className="text-[10px]">Deadline passed</Badge>

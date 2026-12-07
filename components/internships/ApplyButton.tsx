@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { track } from "@/lib/analytics/track";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
+import { ScamReportDialog } from "@/components/internships/ScamReportDialog";
 import { ApplicationDialog, type ApplicantDetails } from "@/components/internships/ApplicationDialog";
 import { useOptionalStudent } from "@/components/student/StudentProvider";
 import { sourceLabel } from "@/lib/constants";
@@ -31,6 +32,7 @@ export function ApplyButton({ internship, isApplied, onApplied, size = "sm", cla
   const [applying, setApplying] = useState(false);
   const [open, setOpen] = useState(false);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const id = getInternshipId(internship);
   const onPlatform = internship.source === "ifind";
@@ -105,12 +107,20 @@ export function ApplyButton({ internship, isApplied, onApplied, size = "sm", cla
       <Modal open={confirmOpen} onClose={() => setConfirmOpen(false)} title="Did you apply?" description="We opened the application page in a new tab." size="sm">
         <div onClick={(e) => e.stopPropagation()}>
           <p className="text-sm text-[var(--text-2)]">Only mark it as applied if you actually submitted your application.</p>
-          <div className="mt-5 flex justify-end gap-2">
-            <Button variant="secondary" size="sm" disabled={applying} onClick={() => setConfirmOpen(false)}>No</Button>
-            <Button size="sm" loading={applying} onClick={async () => { await submit(); setConfirmOpen(false); }}>Yes, I applied</Button>
+          <div className="mt-5 flex items-center justify-between gap-2">
+            {/* The page we just opened looked like a scam: report it instead of answering */}
+            <Button variant="outline" size="sm" disabled={applying} className="border-[var(--danger)] text-[var(--danger)] hover:bg-red-50" onClick={() => { setConfirmOpen(false); setReportOpen(true); }}>
+              Report scam
+            </Button>
+            <div className="flex gap-2">
+              <Button variant="secondary" size="sm" disabled={applying} onClick={() => setConfirmOpen(false)}>No</Button>
+              <Button size="sm" loading={applying} onClick={async () => { await submit(); setConfirmOpen(false); }}>Yes, I applied</Button>
+            </div>
           </div>
         </div>
       </Modal>
+
+      {!onPlatform && <ScamReportDialog internship={internship} open={reportOpen} onClose={() => setReportOpen(false)} via="apply_prompt" />}
 
       {needsForm && open && student?.data?.user && (
         <ApplicationDialog

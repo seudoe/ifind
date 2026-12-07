@@ -128,7 +128,7 @@ export async function GET(request: NextRequest) {
             Model.countDocuments(query),
             Model.find(query)
                 .select(
-                    "name company applyLink datePublished deadlineDate source moderation linkVerification createdAt",
+                    "name company applyLink datePublished deadlineDate source moderation linkVerification reports.count createdAt",
                 )
                 .sort(sortObj)
                 .skip(skip)

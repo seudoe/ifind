@@ -102,6 +102,8 @@ export interface IInternship extends Document {
     fingerprint?: string | null;
     linkVerification?: ILinkVerification;
     moderation: IModeration;
+    /** Student scam reports (live collection only): how many, and the ids of the documents in `internships.reports`. */
+    reports?: { count: number; ids: mongoose.Types.ObjectId[] };
     tfidf_vector?: number[] | null;
     bert_vector?: number[] | null;
     createdAt: Date;
@@ -265,6 +267,12 @@ export const listingFields = {
 const InternshipSchema = new Schema<IInternship>(
     {
         ...listingFields,
+        // Student scam reports: `count` for badges and sorting, `ids` point at docs in `internships.reports`.
+        // Absent on listings nobody has reported; staged listings never carry it.
+        reports: {
+            type: new Schema({ count: { type: Number, default: 0, min: 0 }, ids: { type: [Schema.Types.ObjectId], default: [] } }, { _id: false }),
+            default: undefined,
+        },
         tfidf_vector: { type: Schema.Types.Mixed, default: null },
         bert_vector: { type: Schema.Types.Mixed, default: null },
     },

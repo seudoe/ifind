@@ -52,15 +52,15 @@ export async function GET() {
     const appliedIds = toIds(Array.isArray(user.appliedInternships) ? user.appliedInternships.map((item: { internshipId?: unknown }) => item.internshipId) : []);
     const linkedIds = [...savedIds, ...recommendedIds, ...appliedIds];
 
-    const projection = { bert_vector: 0, tfidf_vector: 0, moderation: 0 };
+    const projection = { bert_vector: 0, tfidf_vector: 0, moderation: 0, "reports.ids": 0 };
     const visible = visibleToStudentsFilter() as Record<string, unknown>;
     const [scraped, platform, linkedScraped, linkedPlatform, linkedExpired] = await Promise.all([
-      db.collection("internships").find({ isActive: true }, { projection: { bert_vector: 0, tfidf_vector: 0 } }).sort({ datePublished: -1 }).limit(1000).toArray(),
+      db.collection("internships").find({ isActive: true }, { projection: { bert_vector: 0, tfidf_vector: 0, "reports.ids": 0 } }).sort({ datePublished: -1 }).limit(1000).toArray(),
       db.collection("internships.this-platform").find(visible, { projection }).sort({ datePublished: -1 }).limit(200).toArray(),
-      linkedIds.length ? db.collection("internships").find({ _id: { $in: linkedIds } }, { projection: { bert_vector: 0, tfidf_vector: 0 } }).toArray() : [],
+      linkedIds.length ? db.collection("internships").find({ _id: { $in: linkedIds } }, { projection: { bert_vector: 0, tfidf_vector: 0, "reports.ids": 0 } }).toArray() : [],
       linkedIds.length ? db.collection("internships.this-platform").find({ _id: { $in: linkedIds }, "moderation.status": { $in: ["auto_approved", "manually_approved"] } }, { projection }).toArray() : [],
       // expired scraped listings live in internships.expired: still shown under Saved / Applied, never in Browse or Recommended
-      savedIds.length + appliedIds.length ? db.collection("internships.expired").find({ _id: { $in: [...savedIds, ...appliedIds] } }, { projection: { bert_vector: 0, tfidf_vector: 0 } }).toArray() : [],
+      savedIds.length + appliedIds.length ? db.collection("internships.expired").find({ _id: { $in: [...savedIds, ...appliedIds] } }, { projection: { bert_vector: 0, tfidf_vector: 0, "reports.ids": 0 } }).toArray() : [],
     ]);
     const companyIds = [...new Set([...platform, ...linkedPlatform].map((i) => String(i.companyId)))].map((id) => new mongoose.Types.ObjectId(id));
     const logos = new Map(

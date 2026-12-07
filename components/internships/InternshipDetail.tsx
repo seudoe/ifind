@@ -10,6 +10,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { ApplyButton } from "@/components/internships/ApplyButton";
 import { CompanyLogo } from "@/components/internships/CompanyLogo";
+import { ScamReports } from "@/components/internships/ScamReports";
 import { formatAddresses } from "@/lib/address";
 import { StipendBadge } from "@/components/internships/StipendBadge";
 import { sourceLabel } from "@/lib/constants";
@@ -296,6 +297,9 @@ function InternshipDetailContent({ internship }: { internship: Internship }) {
           </div>
         </div>
       </div>
+
+      {/* What other students said: shown before the details so it is read before applying */}
+      <ScamReports internship={internship} />
 
       {/* Meta Quick Cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">

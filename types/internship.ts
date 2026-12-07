@@ -100,6 +100,8 @@ export interface Internship {
   fingerprint?: string | null;
   linkVerification?: LinkVerification;
   moderation?: Moderation;
+  /** Student scam reports; only `count` reaches students (the ids stay on the server). Absent when nobody reported it. */
+  reports?: { count: number };
   createdAt: string;
   updatedAt: string;
 }

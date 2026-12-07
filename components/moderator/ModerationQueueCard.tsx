@@ -4,6 +4,7 @@ import { safeHref } from "@/lib/safeUrl";
 import { ExternalLink, CheckCircle2, XCircle, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
+import { ScamReportsPanel } from "./ScamReportsPanel";
 import type { ModerationQueueItem } from "@/types/moderator";
 
 interface ModerationQueueCardProps {
@@ -84,6 +85,7 @@ export function ModerationQueueCard({
         moderation,
         linkVerification,
         employer,
+        reports,
     } = item;
 
     const formattedDate = datePublished
@@ -178,6 +180,9 @@ export function ModerationQueueCard({
                     {moderation.scamDetails.explanationSummary}
                 </div>
             )}
+
+            {/* Student scam reports (published listings only) */}
+            {!employer && (reports?.count ?? 0) > 0 && <ScamReportsPanel internshipId={String(item._id)} count={reports!.count} />}
 
             {/* Rejection reason (if already rejected) */}
             {moderation.rejectionReason && (

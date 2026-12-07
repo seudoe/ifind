@@ -23,7 +23,7 @@ export async function loadApplied(userId: string, onlyId?: string): Promise<Appl
   if (!applied.length) return [];
 
   const ids = applied.map((a) => a.internshipId);
-  const noVectors = { bert_vector: 0, tfidf_vector: 0, moderation: 0 };
+  const noVectors = { bert_vector: 0, tfidf_vector: 0, moderation: 0, "reports.ids": 0 };
   const [scrapedLive, expired, platform, apps] = await Promise.all([
     db.collection("internships").find({ _id: { $in: ids } }, { projection: noVectors }).toArray(),
     db.collection("internships.expired").find({ _id: { $in: ids } }, { projection: noVectors }).toArray(), // deadline passed: moved out of 'internships' but still the student's history

@@ -11,7 +11,7 @@ import type { Internship } from "@/types";
  */
 
 // Public output: vectors are large, and scam scores are internal to moderators
-const PROJECTION = { bert_vector: 0, tfidf_vector: 0, moderation: 0 };
+const PROJECTION = { bert_vector: 0, tfidf_vector: 0, moderation: 0, "reports.ids": 0 };
 const PLATFORM_PROJECTION = PROJECTION;
 const serialize = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 

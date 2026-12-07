@@ -14,6 +14,8 @@ export interface ModerationQueueItem {
     source: string;
     moderation: Moderation;
     linkVerification?: LinkVerification;
+    /** Published listings only: how many students reported it as a scam (the reports themselves load on demand). */
+    reports?: { count: number };
     createdAt: string;
     priority: number;
     /** Employer-posted listings only */
