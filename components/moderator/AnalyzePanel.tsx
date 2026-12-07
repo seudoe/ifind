@@ -7,6 +7,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { cn, formatDate } from "@/lib/utils";
 import { ModerationRejectModal } from "./ModerationRejectModal";
+import { ScamReportList } from "./ScamReportsPanel";
 import type { AnalyzeKind, PipelineResult } from "@/lib/moderator/analyze";
 
 const KINDS: { value: AnalyzeKind; label: string }[] = [
@@ -272,6 +273,13 @@ function Detail({ row, onBack, onChanged }: { row: { kind: AnalyzeKind; id: stri
             </Section>
 
             <Section title="Scam detection"><ScamDetails sd={m.scamDetails} score={m.score} /></Section>
+
+            {/* Reports exist only on published scraped listings (students cannot report the others) */}
+            {doc.kind === "live" && (
+                <Section title={`Student scam reports${doc.reports?.count ? ` (${doc.reports.count})` : ""}`}>
+                    <ScamReportList internshipId={String(doc._id)} />
+                </Section>
+            )}
 
             <Section title="Link verification">
                 {lv ? (

@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { AlertTriangle, Flag } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { confidenceLabel, SCAM_REPORTED_EVENT, ScamReportDialog } from "@/components/internships/ScamReportDialog";
+import { useReportCount } from "@/lib/scamReportCounts";
 import { formatDate, getInternshipId } from "@/lib/utils";
 import type { Internship } from "@/types";
 import type { ScamReportSummary } from "@/types/scamReport";
@@ -20,9 +21,10 @@ export function ScamReports({ internship }: { internship: Internship }) {
   const [reloads, setReloads] = useState(0);
   const [dialog, setDialog] = useState(false);
   const [all, setAll] = useState(false);
-  const count = summary?.count ?? internship.reports?.count ?? 0;
+  const shared = useReportCount(id, internship.reports?.count);
+  const count = Math.max(summary?.count ?? 0, shared);
   // Load the comments when the listing has reports, or after this student (or the apply prompt) adds one
-  const wanted = (internship.reports?.count ?? 0) > 0 || reloads > 0;
+  const wanted = shared > 0 || reloads > 0;
 
   useEffect(() => {
     if (!wanted) return;

@@ -9,6 +9,7 @@ import { Badge }   from "@/components/ui/Badge";
 import { ApplyButton } from "@/components/internships/ApplyButton";
 import { CompanyLogo } from "@/components/internships/CompanyLogo";
 import { StipendBadge } from "@/components/internships/StipendBadge";
+import { useReportCount } from "@/lib/scamReportCounts";
 import { sourceLabel } from "@/lib/constants";
 import { formatAddresses } from "@/lib/address";
 import { cn, deadlineState, formatDuration, formatDate, getInternshipId } from "@/lib/utils";
@@ -39,6 +40,7 @@ export function InternshipCard({
 }: Props) {
   const [saved,    setSaved]    = useState(isSaved);
   const internshipId = getInternshipId(internship);
+  const reportCount = useReportCount(internshipId, internship.reports?.count);
 
   const location = internship.isRemote
     ? "Work from Home"
@@ -90,8 +92,8 @@ export function InternshipCard({
                 <Sparkles className="h-2.5 w-2.5" /> AI Pick
               </Badge>
             )}
-            {(internship.reports?.count ?? 0) > 0 && (
-              <Badge variant="warning" className="gap-1 text-[10px]" >⚠ {internship.reports!.count} scam {internship.reports!.count === 1 ? "report" : "reports"}</Badge>
+            {reportCount > 0 && (
+              <Badge variant="warning" className="gap-1 text-[10px]" >⚠ {reportCount} scam {reportCount === 1 ? "report" : "reports"}</Badge>
             )}
           </div>
           <div className="flex flex-wrap gap-3 mt-1.5 text-[11px] text-[var(--text-2)]">
@@ -170,8 +172,8 @@ export function InternshipCard({
           {isRecommended && (
             <Badge variant="default" className="gap-1 text-[10px]"><Sparkles className="h-2.5 w-2.5" />AI Pick</Badge>
           )}
-          {(internship.reports?.count ?? 0) > 0 && (
-            <Badge variant="warning" className="gap-1 text-[10px]" >⚠ {internship.reports!.count} scam {internship.reports!.count === 1 ? "report" : "reports"}</Badge>
+          {reportCount > 0 && (
+            <Badge variant="warning" className="gap-1 text-[10px]" >⚠ {reportCount} scam {reportCount === 1 ? "report" : "reports"}</Badge>
           )}
           {deadlinePassed ? (
             <Badge variant="danger" className="text-[10px]">Deadline passed</Badge>

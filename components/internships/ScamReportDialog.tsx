@@ -5,6 +5,7 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { useOptionalStudent } from "@/components/student/StudentProvider";
+import { setReportCount } from "@/lib/scamReportCounts";
 import { getInternshipId } from "@/lib/utils";
 import type { Internship } from "@/types";
 import {
@@ -74,6 +75,7 @@ export function ScamReportDialog({ internship, open, onClose, via, onReported }:
       const json = await res.json();
       if (!res.ok) throw new Error(json.error || "Could not send the report");
       toast.success(existing ? "Report updated" : "Thanks. Your report was sent to the moderators");
+      if (typeof json.data?.count === "number") setReportCount(id, json.data.count);
       window.dispatchEvent(new CustomEvent(SCAM_REPORTED_EVENT, { detail: { id } }));
       onReported?.(json.data?.count ?? 0);
       onClose();
